@@ -446,9 +446,6 @@ async def direct_link_checker(link, onlylink=False):
     elif _is_provider_url(link, "dudux"):
         return await dudux(link)
 
-    elif _is_provider_url(link, "m4ulinks", "dudux"):
-        return await m4ulinks(link)
-
     elif _is_provider_url(link, "bollyflix"):
         return await bollyflix(link)
 

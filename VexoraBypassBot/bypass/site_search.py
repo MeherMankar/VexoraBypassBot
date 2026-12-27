@@ -604,6 +604,91 @@ async def search_bollyflix(title: str, year: str = "") -> list[SearchHit]:
     return []
 
 
+async def search_dudux(title: str, year: str = "") -> list[SearchHit]:
+    """
+    DUDU DDL (ddl.dudux.lol) via its native REST API.
+
+    Endpoint: GET /api/posts?q=<title>&limit=20[&year=<year>]
+    Returns JSON: { items: [...], nextCursor }
+
+    Each item has: publicId, slug, title, tmdbType, releaseDate, topFileName
+    Page URL is https://ddl.dudux.lol/<slug>
+
+    Focuses on English/international content; limited Bollywood coverage.
+    """
+    from VexoraBypassBot import LOGGER
+
+    q = quote_plus(title)
+    params = f"q={q}&limit=20"
+    if year:
+        params += f"&year={year}"
+
+    try:
+        resp = await cf.get(
+            f"https://ddl.dudux.lol/api/posts?{params}",
+            headers={
+                "Accept": "application/json",
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "Chrome/136.0.0.0 Safari/537.36"
+                ),
+            },
+            timeout=12,
+        )
+    except NetworkError as e:
+        LOGGER.warning(f"[site_search] dudux network error: {e}")
+        return []
+    except Exception as e:
+        LOGGER.warning(f"[site_search] dudux error: {e}")
+        return []
+
+    if resp.status_code != 200:
+        LOGGER.info(f"[site_search] dudux /api/posts → HTTP {resp.status_code}")
+        return []
+
+    try:
+        import json as _json
+        data = _json.loads(resp.text or "")
+    except Exception:
+        return []
+
+    items = data.get("items") or []
+    hits: list[SearchHit] = []
+
+    for item in items:
+        item_title = str(item.get("title") or "").strip()
+        slug = str(item.get("slug") or "").strip()
+        if not item_title or not slug:
+            continue
+
+        # Year match with ±1 tolerance
+        item_year = str(item.get("releaseDate") or "")[:4]
+        if year and item_year:
+            try:
+                if abs(int(item_year) - int(year)) > 1:
+                    continue
+            except ValueError:
+                pass
+
+        # Title match via word overlap
+        if not _title_matches(title, item_title, year):
+            continue
+
+        page_url = f"https://ddl.dudux.lol/{slug}"
+        hits.append(SearchHit(
+            url=page_url,
+            title=item_title,
+            site="dudux",
+            year=item_year,
+            clean_title=_clean_site_title(item_title),
+        ))
+        if len(hits) >= 5:
+            break
+
+    LOGGER.info(f"[site_search] dudux /api/posts → {len(hits)} hit(s)")
+    return hits
+
+
 async def search_movies4u(title: str, year: str = "") -> list[SearchHit]:
     """Movies4u's WordPress search form, accepting its rotating subdomains."""
     from VexoraBypassBot import LOGGER
@@ -702,6 +787,7 @@ _SEARCH_SITES = [
     search_hdwebmovies,
     search_bollyflix,
     search_movies4u,
+    search_dudux,
 ]
 
 
