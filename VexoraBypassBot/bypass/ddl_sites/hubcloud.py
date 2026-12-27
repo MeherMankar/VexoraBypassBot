@@ -21,10 +21,12 @@ async def hubcloud(url: str) -> str:
     ua = _DESKTOP_UA
     parsed_url = urlparse(url)
     source_host = (parsed_url.hostname or "").lower()
+    # Only normalise to hubcloud.ist if the source domain is a known alias
+    # hubcloud.mov, hubcloud.cx, hubcloud.fans etc. serve pages directly — don't redirect
+    _HUBCLOUD_REDIRECT_ALIASES = {"hubcloud.art", "hubcloud.lol", "hubcloud.bar"}
     request_url = (
         parsed_url._replace(netloc="hubcloud.ist").geturl()
-        if "hubcloud" in source_host.split(".")
-        and source_host != "hubcloud.ist"
+        if source_host in _HUBCLOUD_REDIRECT_ALIASES
         else url
     )
     try:
