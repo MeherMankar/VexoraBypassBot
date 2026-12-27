@@ -776,6 +776,18 @@ async def search_by_slug(title: str, year: str = "") -> list[SearchHit]:
     return deduped[:3]
 
 
+async def search_rogmovies(title: str, year: str = "") -> list[SearchHit]:
+    """Rogmovies via WordPress search (/?s=<query>)."""
+    q = quote_plus(title)
+    for domain in ("rogmovies.hair", "rogmovies.cool", "rogmovies.com"):
+        hits = await _fetch_search(
+            f"https://{domain}/?s={q}", domain, title, year, "rogmovies"
+        )
+        if hits:
+            return hits
+    return []
+
+
 # ── Combined search ────────────────────────────────────────────────────────────
 
 _SEARCH_SITES = [
@@ -788,6 +800,7 @@ _SEARCH_SITES = [
     search_bollyflix,
     search_movies4u,
     search_dudux,
+    search_rogmovies,
 ]
 
 

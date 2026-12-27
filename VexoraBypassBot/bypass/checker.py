@@ -84,7 +84,7 @@ def is_excep_link(url):
             "m4ulinks",   # single episode page — 6 mirrors, manageable
             "dudux",      # single file — 2 mirrors, fast
             "tmbcloud",   # single file — 2-3 mirrors, fast
-            # Note: movies4u is NOT here — it's a browse page with 12+ episode groups
+            "rogmovies",  # single post — nexdrive links, fast via nexdrive.py
             # which would cause timeout. User gets formatted output and picks links manually.
         )
     )
@@ -436,6 +436,9 @@ async def direct_link_checker(link, onlylink=False):
             return await movies4u(link)
         except Exception:
             return await movies4u_links(link)
+
+    elif _is_provider_url(link, "rogmovies"):
+        return await rogmovies(link)
 
     elif _is_provider_url(link, "m4ulinks"):
         return await m4ulinks(link)
