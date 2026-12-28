@@ -25,7 +25,7 @@ _SKIP_DOMAINS = (
 )
 _LINK_RESOLUTION_TIMEOUT = 120  # reduced from 180 — per-link timeout is 25s, max 20 links
 _PROGRESS_UPDATE_INTERVAL = 20
-_TELEGRAM_ACTION_TIMEOUT = 10
+_TELEGRAM_ACTION_TIMEOUT = 30  # multi-KB HTML result edits can exceed 10s under flood control
 
 
 def extract_inline_link(query_text: str) -> str | None:
@@ -77,7 +77,11 @@ async def _run_telegram_action(action, *args, label: str, **kwargs):
             f"Telegram {label} timed out after {_TELEGRAM_ACTION_TIMEOUT}s"
         )
         return False, None
-    return True, await task
+    try:
+        return True, await task
+    except Exception as e:
+        LOGGER.warning(f"Telegram {label} failed: {type(e).__name__} — {e}")
+        return False, None
 
 
 async def _edit_progress_status(wait_msg, elapsed: int) -> None:
@@ -181,48 +185,49 @@ async def bypass_check(client, message):
             f"👤 {message.from_user.mention} <code>#{message.from_user.id}</code>"
         )
     tg_txt = "✨ <b>Vexora Bypass Result</b>\n\n"
+
+    async def _deliver_result_text(text: str, label: str) -> None:
+        """Edit the current placeholder; send a fresh message if that fails."""
+        nonlocal wait_msg
+        if wait_msg is not None:
+            edited, _ = await _run_telegram_action(
+                wait_msg.edit,
+                text,
+                label=f"{label} edit",
+                disable_web_page_preview=True,
+            )
+            if edited:
+                return
+        sent, _ = await _run_telegram_action(
+            message.reply,
+            text,
+            label=f"{label} reply",
+            disable_web_page_preview=True,
+        )
+        if not sent:
+            LOGGER.warning(f"Telegram {label}: result text could not be delivered")
+
     for tg_data in parse_data:
         tg_txt += tg_data
         if len(tg_txt) > 4000:
-            edited, _ = await _run_telegram_action(
-                wait_msg.edit,
-                tg_txt,
-                label="result edit",
-                disable_web_page_preview=True,
-            )
-            if not edited:
-                await _run_telegram_action(
-                    message.reply,
-                    tg_txt,
-                    label="fallback result reply",
-                    disable_web_page_preview=True,
-                )
+            await _deliver_result_text(tg_txt, "result chunk")
             sent, next_wait_msg = await _run_telegram_action(
                 message.reply,
                 "📦 <b>Sending remaining results...</b>",
                 label="continuation status reply",
-                reply_to_message_id=wait_msg.id,
+                reply_to_message_id=wait_msg.id if wait_msg else message.id,
             )
-            if not sent or next_wait_msg is None:
-                return
-            wait_msg = next_wait_msg
+            if not (sent and next_wait_msg is not None):
+                # Placeholder failed — keep sending chunks as fresh messages so
+                # no resolved result is dropped.
+                wait_msg = None
+            else:
+                wait_msg = next_wait_msg
             tg_txt = ""
             await asleep(2.5)
 
     if parse_data:
-        edited, _ = await _run_telegram_action(
-            wait_msg.edit,
-            tg_txt,
-            label="final result edit",
-            disable_web_page_preview=True,
-        )
-        if not edited:
-            await _run_telegram_action(
-                message.reply,
-                tg_txt,
-                label="fallback final result reply",
-                disable_web_page_preview=True,
-            )
+        await _deliver_result_text(tg_txt, "final result")
     else:
         await wait_msg.delete()
 

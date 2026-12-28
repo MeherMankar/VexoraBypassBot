@@ -22,6 +22,8 @@ that is a known DDL site.
 """
 from __future__ import annotations
 
+import asyncio
+
 from urllib.parse import urlparse
 
 from .._scrape_runtime import (
@@ -55,6 +57,10 @@ _DDL_PAGE_PATH_PREFIXES = {
     "sharespark": "/view/",
     "multicloudlinks": "/view/",
 }
+
+# Per-mirror resolution budget; mirrors that exceed it are skipped instead of
+# blocking the whole result chain.
+_MIRROR_RESOLUTION_TIMEOUT = 25
 
 
 def _host_label(hostname: str) -> str:
@@ -134,14 +140,31 @@ async def extraflix(url: str) -> str:
     seen_links: set[str] = set()
     errors: list[str] = []
 
-    for mirror_page in mirror_pages:
+    async def _resolve_mirror(mirror_page: str):
+        """Resolve one mirror page within the per-mirror timeout budget."""
+        mirror_host = urlparse(mirror_page).hostname
         try:
-            result = await direct_link_checker(mirror_page)
+            return await asyncio.wait_for(
+                direct_link_checker(mirror_page),
+                timeout=_MIRROR_RESOLUTION_TIMEOUT,
+            )
+        except asyncio.TimeoutError:
+            errors.append(
+                f"{mirror_host}: timed out after {_MIRROR_RESOLUTION_TIMEOUT}s"
+            )
         except DDLException as e:
-            errors.append(f"{urlparse(mirror_page).hostname}: {e}")
-            continue
+            errors.append(f"{mirror_host}: {e}")
         except Exception as e:
-            errors.append(f"{urlparse(mirror_page).hostname}: {type(e).__name__}")
+            errors.append(f"{mirror_host}: {type(e).__name__}")
+        return None
+
+    # Resolve mirrors concurrently so a single slow host cannot stall the rest.
+    mirror_results = await asyncio.gather(
+        *(_resolve_mirror(mirror_page) for mirror_page in mirror_pages)
+    )
+
+    for mirror_page, result in zip(mirror_pages, mirror_results):
+        if result is None:
             continue
 
         # result may be a formatted HTML block (kept whole so mirror titles /

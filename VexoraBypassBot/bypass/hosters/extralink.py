@@ -19,7 +19,7 @@ async def extralink(url: str) -> str:
         session = Session()
         session.headers.update({"User-Agent": _MOBILE_UA})
         try:
-            page = session.get(url, timeout=30, allow_redirects=True)
+            page = session.get(url, timeout=(10, 20), allow_redirects=True)
             page.raise_for_status()
             parsed = urlparse(str(page.url))
             server_id = parse_qs(parsed.query).get("id", [None])[0]
@@ -27,16 +27,22 @@ async def extralink(url: str) -> str:
                 raise DDLException("ExtraLink: download session ID not found")
 
             base = f"{parsed.scheme}://{parsed.netloc}"
-            time.sleep(5)
-            response = session.get(
-                f"{base}/wk/{server_id}",
-                timeout=30,
-                allow_redirects=False,
-                headers={"Referer": str(page.url)},
-            )
-            location = response.headers.get("Location") or response.headers.get(
-                "location"
-            )
+            # Adaptive wait instead of a flat sleep(5): poll the /wk endpoint
+            # with backoff so a ready server resolves after ~2s (5s total worst case).
+            location = None
+            for delay in (2, 3):
+                time.sleep(delay)
+                response = session.get(
+                    f"{base}/wk/{server_id}",
+                    timeout=(10, 20),
+                    allow_redirects=False,
+                    headers={"Referer": str(page.url)},
+                )
+                location = response.headers.get("Location") or response.headers.get(
+                    "location"
+                )
+                if location:
+                    break
             if not location:
                 raise DDLException("ExtraLink: no direct download redirect found")
             if location.rstrip("/").endswith("/404"):
