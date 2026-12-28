@@ -600,7 +600,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                 return
             year = str(body.get("year", "")).strip()
 
-            from VexoraBypassBot.bypass.site_search import search_all_sites, _slugify, _candidate_slugs
+            from VexoraBypassBot.bypass.site_search import search_all_sites, _slugify, _candidate_slugs, _clean_site_title
             from VexoraBypassBot.core.resolver_queue import (
                 ResolverQueueFull,
                 resolve_link,
