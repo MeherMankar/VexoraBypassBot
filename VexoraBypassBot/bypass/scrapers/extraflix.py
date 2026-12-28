@@ -1,5 +1,5 @@
 """
-Provider resolver for extraflix — ExtraFlix (e15.extraflix.mobi and mirrors).
+Provider resolver for extraflix — ExtraFlix (e16.extraflix.mobi and mirrors; e15 dead as of Dec 2026).
 
 ExtraFlix posts contain quality-specific download buttons linking to various
 DDL aggregator sites. The site has changed its link provider over time:
@@ -22,7 +22,6 @@ that is a known DDL site.
 """
 from __future__ import annotations
 
-import re
 from urllib.parse import urlparse
 
 from .._scrape_runtime import (
@@ -43,6 +42,8 @@ _DDL_PAGE_LABELS = {
     "hubcloud", "gdflix", "nexdrive", "filebee", "filepress",
     "hubdrive", "katdrive", "drivefire", "drivehub", "uploadhub",
     "gdflix", "gdtot", "appurl",
+    # New as of Dec 2026
+    "extralink",   # extralink.cfd — replaced linkshub.fun on extraflix posts
 }
 
 # Sub-paths that identify a valid download/embed page on aggregators
@@ -143,25 +144,21 @@ async def extraflix(url: str) -> str:
             errors.append(f"{urlparse(mirror_page).hostname}: {type(e).__name__}")
             continue
 
-        # result may be a string, a list of strings, or formatted HTML
+        # result may be a formatted HTML block (kept whole so mirror titles /
+        # quality labels survive) or a plain resolved URL
+        mirror_host = urlparse(mirror_page).hostname
         if isinstance(result, str):
-            # It's already formatted HTML output from a scraper
-            # Extract all hrefs from it, or treat the whole thing as the link block
-            href_matches = re.findall(r'href=["\']([^"\']+)["\']', result)
-            if href_matches:
-                for href in href_matches:
-                    if href.startswith("http") and href not in seen_links:
-                        seen_links.add(href)
-                        label = anchor.get_text(" ", strip=True) if (anchor := None) else mirror_page
-                        links.append((f"Mirror ({urlparse(mirror_page).hostname})", href))
+            if result.startswith("http") and "href=" not in result:
+                if result not in seen_links:
+                    seen_links.add(result)
+                    links.append((f"Mirror ({mirror_host})", result))
             else:
-                # The whole string is a formatted result — append as a block
-                links.append((f"Mirror ({urlparse(mirror_page).hostname})", result))
+                links.append((f"Mirror ({mirror_host})", result))
         elif isinstance(result, list):
             for item in result:
                 if isinstance(item, str) and item.startswith("http") and item not in seen_links:
                     seen_links.add(item)
-                    links.append((f"Mirror ({urlparse(mirror_page).hostname})", item))
+                    links.append((f"Mirror ({mirror_host})", item))
 
     if not links:
         err_detail = "; ".join(errors[:3]) if errors else "unknown reason"

@@ -3,7 +3,7 @@ Site search — find movie/series page URLs on supported index sites by title.
 
 CONFIRMED search APIs/URLs (tested live):
   vegamoviez : https://vegamoviez.im/ts-search.php?q=<query>&page=1 (Typesense JSON)
-  extraflix  : https://e15.extraflix.mobi/api/search.php?q=<query>&page=1 (Typesense JSON)
+  extraflix  : https://e16.extraflix.mobi/api/search.php?q=<query>&page=1 (Typesense JSON; e15 dead as of Dec 2026)
   filmyfly   : https://webfind.filmyflydla.space/search?q=<query>&page=1&per_page=20 (JSON)
   movies4u   : https://movies4u.garden/?s=<query> (WordPress search form)
   hdhub4u    : https://new18.hdhub4u.cl/wp-json/wp/v2/posts?
@@ -486,7 +486,9 @@ async def search_extraflix(title: str, year: str = "") -> list[SearchHit]:
     """ExtraFlix via its Typesense JSON proxy (/api/search.php)."""
     from VexoraBypassBot import LOGGER
     norm_q = quote_plus(_normalise(title) or title)
-    for sub in ("e15", "e14", "e13", "e12", "www", ""):
+    # e16 is the live mirror (Dec 2026); e15 responds empty. Keep older
+    # subdomains as fallbacks in case the live mirror rotates again.
+    for sub in ("e16", "e15", "e14", "e13", "e12", "www", ""):
         host = f"{sub + '.' if sub else ''}extraflix.mobi"
         base_url = f"https://{host}"
         try:
