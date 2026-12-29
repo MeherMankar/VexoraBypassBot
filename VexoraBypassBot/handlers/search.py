@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from time import time
+from asyncio import create_task, gather, wait
 from wzgram.filters import command, user
 
 from VexoraBypassBot import Config, Bypass, LOGGER
@@ -24,6 +25,24 @@ from VexoraBypassBot.bypass.site_search import search_all_sites
 from VexoraBypassBot.bypass.checker import is_excep_link
 from VexoraBypassBot.core.resolver_queue import resolve_link
 from VexoraBypassBot.core.exceptions import DDLException
+
+
+def _observe_background_task(task) -> None:
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None:
+        LOGGER.warning(f"[search] background task ended with an error: {error}")
+
+
+async def _run_with_deadline(coro, timeout: float, label: str):
+    task = create_task(coro)
+    done, _ = await wait({task}, timeout=timeout)
+    if task not in done:
+        task.add_done_callback(_observe_background_task)
+        task.cancel()
+        raise TimeoutError(f"{label} timed out after {timeout:g} seconds.")
+    return await task
 
 
 async def _resolve_links_in_text(text: str, *, drop_unresolved: bool = False) -> str:
@@ -79,9 +98,12 @@ async def _resolve_links_in_text(text: str, *, drop_unresolved: bool = False) ->
             return []
         seen = seen | {url}
         try:
-            import asyncio as _asyncio
-            result = await _asyncio.wait_for(resolve_link(url), timeout=25.0)
-        except _asyncio.TimeoutError:
+            result = await _run_with_deadline(
+                resolve_link(url),
+                timeout=25.0,
+                label=f"Nested bypass for {url}",
+            )
+        except TimeoutError:
             LOGGER.warning(f"[search] nested bypass timed out for {url}")
             return []
         except Exception as error:
@@ -246,20 +268,50 @@ async def search_cmd(client, message):
     output_parts: list[str] = []
     total_links = 0
 
-    for hit in hits:
+    async def _resolve_hit(hit):
         try:
-            result = await resolve_link(hit.url)
+            result = await _run_with_deadline(
+                resolve_link(hit.url),
+                timeout=90.0,
+                label=f"Search page bypass for {hit.url}",
+            )
         except DDLException as e:
+            return hit, "ddl_error", e
+        except TimeoutError as e:
+            LOGGER.warning(f"[search] hit timeout for {hit.url}: {e}")
+            return hit, "timeout", e
+        except Exception as e:
+            LOGGER.warning(f"[search] bypass error for {hit.url}: {e}")
+            return hit, "error", e
+        return hit, "result", result
+
+    resolved_hits = await gather(
+        *[_resolve_hit(hit) for hit in hits],
+        return_exceptions=True,
+    )
+    for resolved in resolved_hits:
+        if isinstance(resolved, Exception):
+            LOGGER.warning(f"[search] unexpected hit resolver error: {resolved}")
+            continue
+        hit, outcome, value = resolved
+        if outcome == "ddl_error":
             output_parts.append(
                 f"┏ <b>{hit.site.upper()}</b>\n"
                 f"┃ <a href=\"{hit.url}\">{hit.title[:80]}</a>\n"
-                f"┗ ⚠️ <i>{e}</i>\n"
+                f"┗ ⚠️ <i>{value}</i>\n"
             )
             continue
-        except Exception as e:
-            LOGGER.warning(f"[search] bypass error for {hit.url}: {e}")
+        if outcome == "timeout":
+            output_parts.append(
+                f"┏ <b>{hit.site.upper()}</b>\n"
+                f"┃ <a href=\"{hit.url}\">{hit.title[:80]}</a>\n"
+                f"┗ ⚠️ <i>{value}</i>\n"
+            )
+            continue
+        if outcome == "error":
             continue
 
+        result = value
         serialised = await _resolve_links_in_text(
             _serialise(result),
             drop_unresolved=True,

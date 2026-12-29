@@ -1159,6 +1159,29 @@ class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("m4ulinks.test", sent)
         self.assertNotIn("hubcloud.test", sent)
 
+    async def test_search_deadline_does_not_wait_for_cancellation_cleanup(self):
+        from VexoraBypassBot.handlers.search import _run_with_deadline
+
+        release_resolver = Event()
+        cancellation_seen = Event()
+
+        async def cancellation_resistant():
+            try:
+                await release_resolver.wait()
+            except CancelledError:
+                cancellation_seen.set()
+                await release_resolver.wait()
+
+        with self.assertRaisesRegex(TimeoutError, "test deadline timed out"):
+            await _run_with_deadline(
+                cancellation_resistant(),
+                timeout=0.01,
+                label="test deadline",
+            )
+
+        release_resolver.set()
+        await wait_for(cancellation_seen.wait(), timeout=0.5)
+
     async def test_telegram_invites_are_not_counted_as_bypass_links(self):
         entity = SimpleNamespace(type=MessageEntityType.URL, offset=0, length=30)
         message = SimpleNamespace(
