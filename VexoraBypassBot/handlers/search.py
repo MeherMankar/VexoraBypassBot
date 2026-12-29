@@ -110,16 +110,9 @@ async def _resolve_links_in_text(text: str, *, drop_unresolved: bool = False) ->
                     return [result]
                 return await _resolve_url(result, depth + 1, seen)
             if _embedded_urls(result):
-                # At depth > 0 (nested scraper), only resolve the first working link
-                # to avoid exponential blowup (e.g. m4ulinks page with 6 hubcloud links)
-                nested_urls = _embedded_urls(result)
-                if depth >= 1:
-                    # Try each nested URL and return the first success
-                    for nested_url in nested_urls[:4]:
-                        sub = await _resolve_url(nested_url, depth + 1, seen)
-                        if sub:
-                            return sub
-                    return []
+                # Resolve ALL nested URLs — the max_total_links cap (20) prevents blowup.
+                # Previously this only returned the first working link at depth > 0,
+                # which dropped every quality variant beyond the first.
                 return await _resolve_html(result, depth + 1, seen)
         return []
 
