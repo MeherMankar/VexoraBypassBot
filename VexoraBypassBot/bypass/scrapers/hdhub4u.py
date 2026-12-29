@@ -18,7 +18,7 @@ _DDL_HOST_LABELS = {
     "hubcloud", "gdflix", "nexdrive", "filebee", "filepress",
     "hubdrive", "katdrive", "drivefire", "drivehub", "uploadhub",
     "gdtot", "appurl", "extralink", "buzzheavier", "vikingfile",
-    "pixeldrain", "fuckingfast",
+    "pixeldrain", "fuckingfast", "filesdl",
 }
 _DIRECT_CDN_PATTERNS = ("r2.cloudflarestorage.com", "workers.dev", "cdn.pixeldrain.")
 

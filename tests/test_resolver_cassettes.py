@@ -887,8 +887,8 @@ class TestM4ULinksResolver(unittest.IsolatedAsyncioTestCase):
             status_code=200,
             text=(
                 "<html><head><title>Dummy Movie – Movies4u</title></head><body>"
-                '<a href="https://dummy-links.example/one">Server One</a>'
-                '<a href="https://dummy-links.example/two">Server Two</a>'
+                '<a href="https://hubcloud.one/one">Server One</a>'
+                '<a href="https://gdflix.dev/two">Server Two</a>'
                 "</body></html>"
             ),
         )
@@ -899,8 +899,8 @@ class TestM4ULinksResolver(unittest.IsolatedAsyncioTestCase):
             result = await m4ulinks("https://ddl.dudux.lol/")
 
         self.assertIn("<b>🎬 Dummy Movie</b>", result)
-        self.assertIn("https://dummy-links.example/one", result)
-        self.assertIn("https://dummy-links.example/two", result)
+        self.assertIn("https://hubcloud.one/one", result)
+        self.assertIn("https://gdflix.dev/two", result)
 
 
 class TestExtraFlixResolver(unittest.IsolatedAsyncioTestCase):
