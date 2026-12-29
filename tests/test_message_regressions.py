@@ -68,6 +68,75 @@ class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "<b>SkyMoviesHD links</b>")
         resolver.assert_awaited_once_with(link)
 
+    async def test_skymovieshd_homepage_bypass_deep_scrapes_movie_posts(self):
+        from VexoraBypassBot.bypass.scrapers.skymovieshd import skymovieshd
+
+        homepage = SimpleNamespace(
+            status_code=200,
+            text=(
+                '<a href="movie/Brother-(2024)-UNCUT-720p.html">'
+                "Brother (2024) 720p"
+                "</a>"
+            ),
+        )
+        post = SimpleNamespace(
+            status_code=200,
+            text=(
+                "<title>Brother (2024)</title>"
+                '<a href="https://hubcloud.test/drive/example">Download 720p</a>'
+            ),
+        )
+        with patch(
+            "VexoraBypassBot.bypass.scrapers.skymovieshd.cf.get",
+            new=AsyncMock(side_effect=[homepage, post]),
+        ):
+            result = await skymovieshd("https://new7.skymovieshd.clinic/")
+
+        self.assertIn("Showing 1 of 1 movie posts", result)
+        self.assertIn("https://hubcloud.test/drive/example", result)
+
+    async def test_skymovieshd_watcher_resolves_relative_posts_with_skymovieshd_scraper(self):
+        from VexoraBypassBot.core import site_watcher
+
+        post_url = (
+            "https://new7.skymovieshd.clinic/movie/"
+            "Brother-(2024)-UNCUT-720p-HEVC-HDRip-South-Movie.html"
+        )
+        index_response = SimpleNamespace(
+            status_code=200,
+            text=(
+                f'<a href="movie/Brother-(2024)-UNCUT-720p-HEVC-HDRip-South-Movie.html">'
+                "Brother (2024) UNCUT 720p HEVC HDRip"
+                "</a>"
+            ),
+        )
+        watcher = {
+            "id": 1,
+            "site_url": "https://new7.skymovieshd.clinic/",
+            "channel_id": -100123,
+        }
+        bot = SimpleNamespace(send_message=AsyncMock())
+        scraper = AsyncMock(return_value="<b>SkyMoviesHD download links</b>")
+
+        with (
+            patch(
+                "VexoraBypassBot.core.networking.cf.get",
+                new=AsyncMock(return_value=index_response),
+            ),
+            patch(
+                "VexoraBypassBot.bypass.scrape.skymovieshd",
+                new=scraper,
+            ),
+            patch.object(site_watcher, "_is_seen", return_value=False),
+            patch.object(site_watcher, "_mark_seen"),
+            patch.object(site_watcher, "_update_last_checked"),
+        ):
+            await site_watcher._poll_watcher(watcher, bot)
+
+        scraper.assert_awaited_once_with(post_url)
+        bot.send_message.assert_awaited_once()
+        self.assertIn("New on SkyMoviesHD", bot.send_message.await_args.args[1])
+
     async def test_skymovieshd_php_search_resolves_relative_movie_links(self):
         from VexoraBypassBot.bypass.site_search import (
             _SEARCH_SITES,

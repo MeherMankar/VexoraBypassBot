@@ -20,7 +20,7 @@ import threading
 import time
 from contextlib import closing
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from logging import getLogger
 
 from VexoraBypassBot.core.storage import (
@@ -191,10 +191,8 @@ def _extract_post_urls(html: str, site_url: str) -> list[str]:
     seen: set[str] = set()
 
     for a in soup.find_all("a", href=True):
-        href = a["href"].strip()
-        if href.startswith("/"):
-            href = f"{site_origin}{href}"
-        elif not href.startswith("http"):
+        href = urljoin(site_url, a["href"].strip())
+        if not href.startswith("http"):
             continue
 
         p = urlparse(href)
@@ -270,7 +268,7 @@ async def _poll_watcher(watcher: dict, bot) -> None:
     `bot` is the wzgram Client instance.
     """
     from VexoraBypassBot.core.networking import cf
-    from VexoraBypassBot.bypass.scrape import hdhub4u, extraflix, vegamoviez
+    from VexoraBypassBot.bypass.scrape import hdhub4u, extraflix, vegamoviez, skymovieshd
     from VexoraBypassBot.core.exceptions import DDLException
 
     watcher_id = watcher["id"]
@@ -286,6 +284,9 @@ async def _poll_watcher(watcher: dict, bot) -> None:
     elif "vegamoviez" in _hlabels:
         _scraper      = vegamoviez
         _site_label   = "VegaMovieZ"
+    elif "skymovieshd" in _hlabels:
+        _scraper      = skymovieshd
+        _site_label   = "SkyMoviesHD"
     else:
         # Default: hdhub4u-compatible scraper
         _scraper      = hdhub4u
