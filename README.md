@@ -18,9 +18,13 @@
 ---
 
 ## ***Features***
-- Fully async — built with `httpx`, `curl_cffi`, and `cfscrape` (no aiohttp)
-- LoopBypass — auto-resolves nested shortener chains (e.g. shrinkme → gdflix → direct links)
+- Fully async — built with `httpx`, `curl_cffi`, and `wreq` Chrome136 fingerprinting
+- LoopBypass — recursively resolves nested shortener/DDL chains to terminal URLs
+- Nested `/bypass` and `/search` resolution — follows scraper HTML, lists, bare URLs, and intermediate mirrors
 - Simultaneous multi-link bypass
+- `/search` — concurrent title search across supported index sites, then bypasses found movie pages
+- `/watch` — polls a configured site homepage/index and sends new posts to a Telegram channel
+- HTTP REST API — `/bypass`, `/bypass/batch`, `/search`, `/search-and-bypass`, `/status`
 - Authorized Chats & Topics support
 - Inline Bypass (use anywhere — enable via BotFather → Inline Mode)
 - **Channel Auto-Bypass** — bot edits channel posts in-place, replacing links silently
@@ -29,13 +33,14 @@
 - **PEAK_API_KEY** — pure-HTTP Turnstile solving via Peak.fo for srnky.com / clksz.com / oii.la (proxy optional)
 - Keep-alive ping every 10 min (prevents Render free tier sleep)
 - SQLite session files are left intact for SQLite's own WAL recovery
-- **Movies4u / m4ulinks resolvers** — extracts quality/language download groups and supported DDL mirrors without following outbound links
+- **Movies4u / m4ulinks resolvers** — extracts quality/language groups and supported DDL mirrors, with nested bypass through m4ulinks/hubcloud/mirror pages
+- **SkyMoviesHD** — PHP search form support, relative `movie/...html` link extraction, homepage/index deep-scrape, exact-host `/bypass`, and `/watch` routing
 
 ---
 
 ## ***Supported Sites***
 
-> Status snapshot updated: **25-12-2026**. Dates below reflect the repository's existing reports and fixture-verified resolver additions; they are not a guarantee of current live availability.
+> Status snapshot updated: **29-12-2026**. Dates below reflect the repository's existing reports and fixture-verified resolver additions; they are not a guarantee of current live availability.
 
 > **Working** means a live check was reported successful on the date shown. **Broken** means a reproducible live failure is known. **Untested** means no recent live check is recorded. Offline fixture tests do not update live status.
 
@@ -131,7 +136,7 @@ Provider matching is suffix-agnostic for supported branded hostnames: changing a
 | `links.linkshub.fun` | Working (DriveHub/HubDrive mirror scraper) | 07-10-2026 |
 | `katlinks.in` | Working (WordPress mirror scraper) | 07-10-2026 |
 | `*.movies4u.*` | Search form + fixture-tested resolver (preserves quality/language groups; nested bypass supported) | 25-12-2026 |
-| `m4ulinks.xyz` · `ddl.dudux.lol` | Fixture-tested (extracts supported DDL mirrors without following outbound links) | 25-12-2026 |
+| `m4ulinks.xyz` · `ddl.dudux.lol` | Fixture-tested (extracts supported DDL mirrors; nested bypass follows supported outbound mirrors) | 25-12-2026 |
 | `hubcdn.club` · `hubcdn.wiki` | Working (encoded R2 redirect) | 07-10-2026 |
 | `vcloud.fit` · `vcloud.beer` | Working (double-encoded token/R2 mirror) | 07-10-2026 |
 | `azonahub.biz` (TOXcloud — `cloud.azonahub.biz` · `short.azonahub.biz`) | Working | 02-10-2026 |
@@ -139,7 +144,7 @@ Provider matching is suffix-agnostic for supported branded hostnames: changing a
 | `hdhub4u.*` | Working (new1 timeout fallback to new2) | 07-10-2026 |
 | `hindianimeszone.com` (`/download1.php`) | Working (Peak Turnstile verification + mirror extraction) | 07-10-2026 |
 | `kayoanime.com` | Untested | — |
-| `skymovieshd.*` | Untested | — |
+| `new7.skymovieshd.clinic` · `skymovieshd.*` | Working (live PHP search + movie-page/homepage bypass; `/watch` routing fixture-tested) | 29-12-2026 |
 | `toonworld4all.*` | Untested | — |
 | `sharespark.cfd` | Untested | — |
 | `1tamilmv.*` | Untested | — |
@@ -201,6 +206,150 @@ files while the bot is running; SQLite uses them to recover pending changes.
 ## ***How It Works***
 
 For a detailed breakdown of each resolver's HTTP flow, see [**RESOLVERS.md**](RESOLVERS.md).
+
+---
+
+## ***Telegram Commands***
+
+Command suffixes are controlled by `CMD_SUFFIX`; for example `CMD_SUFFIX=1`
+makes `/bypass` become `/bypass1`.
+
+| Command | Access | Purpose |
+|:--------|:------:|:--------|
+| `/bypass <url>` or `/bp <url>` | Owner / authorized chats/topics | Resolve one URL, including nested scraper/mirror chains |
+| `/search <title> [year]` | Owner / authorized chats/topics | Search all supported index sites concurrently, bypass found movie pages, and return terminal links |
+| `/watch add <site_url> <channel_id> [minutes]` | Owner | Add/update a site watcher; default interval is 10 minutes |
+| `/watch list` | Owner | List active/paused watchers |
+| `/watch remove <site_url>` | Owner | Remove a watcher |
+| `/watch pause <site_url>` / `/watch resume <site_url>` | Owner | Pause/resume without losing history |
+| `/apikey new <label> [days]` | Owner | Create an HTTP API key |
+| `/apikey list` | Owner | List API keys |
+| `/apikey revoke <key_id>` | Owner | Revoke an API key |
+| `/stats` | Owner / authorized chats/topics | Bot/system resource statistics |
+| `/log` | Owner | Recent bot log output |
+| `/help` | Everyone | Command help |
+| `/start` | Everyone | Bot introduction |
+| `/restart` | Owner | Restart the bot process |
+| `/bash <command>` / `/shell <command>` | Owner | Owner-only shell/executor commands |
+
+Auto-bypass mode can also process URL entities in messages/channels when
+`AUTO_BYPASS=True` or when the configured authorization filters allow it.
+
+---
+
+## ***Search Flow***
+
+Telegram `/search` and HTTP `POST /search` use the same `search_all_sites()` engine.
+
+1. The title/year is parsed.
+2. `_SEARCH_SITES` functions run concurrently.
+3. Each site uses its native search method:
+   - WordPress `/?s=<query>` search forms
+   - WordPress REST API posts
+   - Typesense JSON search proxies
+   - FilmyFly/Dudux JSON APIs
+   - SkyMoviesHD PHP `search.php?search=<query>&cat=All`
+   - Slug probing fallback
+4. The extractor resolves relative links against the searched host.
+5. Same-host movie page links are filtered by title/year word overlap.
+6. Results are deduplicated and combined round-robin.
+7. `search_all_sites()` returns at most 10 hits by default.
+8. Telegram `/search` resolves found movie pages concurrently.
+9. Each searched page has an independent 90-second deadline.
+10. Nested resolver output is followed through scraper HTML, lists, bare URLs,
+    and intermediate mirrors. Each nested hop has a 25-second deadline.
+11. Nested resolution is capped at depth 3 and 20 unique links to prevent
+    runaway expansion.
+
+SkyMoviesHD search currently uses:
+
+```text
+https://new7.skymovieshd.clinic/search.php?search=<query>&cat=All
+```
+
+The live PHP search endpoint may return no movie links for some titles. In that
+case the search function falls back to the homepage's latest-movie links.
+
+HTTP `POST /search` returns page URLs only. HTTP
+`POST /search-and-bypass` performs the search and resolves each page URL.
+
+---
+
+## ***Site Watcher (`/watch`)***
+
+`/watch add <site_url> <channel_id> [interval_minutes]` stores a watcher in the
+same SQLite/PostgreSQL database used by API keys.
+
+The background poller:
+
+1. Fetches the configured site homepage/index.
+2. Extracts same-host post URLs.
+3. Resolves relative links against the watched site URL.
+4. Deduplicates posts against `seen_posts`.
+5. Selects a scraper from the watched hostname.
+6. Resolves new posts and sends the output to the channel.
+
+SkyMoviesHD watchers use the SkyMoviesHD scraper. Relative
+`movie/...html` links are converted to absolute URLs before polling.
+
+The watcher currently has dedicated routing for:
+
+- HDHub4u-compatible sites
+- ExtraFlix
+- VegaMovieZ
+- SkyMoviesHD
+
+Unknown hostnames default to the HDHub4u-compatible scraper.
+
+---
+
+## ***HTTP API***
+
+The HTTP API server exposes the bot's bypass/search engine to external bots and
+scripts. Every POST request requires an API key in either:
+
+```text
+X-API-Key: <key>
+```
+
+or:
+
+```json
+{"api_key": "<key>", "...": "..."}
+```
+
+Create/manage keys with `/apikey`.
+
+| Endpoint | Method | Purpose |
+|:---------|:------:|:--------|
+| `/` | GET | Health check |
+| `/status` | GET | Uptime and proxy pool stats |
+| `/bypass` | POST | Resolve one URL |
+| `/bypass/batch` | POST | Resolve multiple URLs concurrently (maximum 20) |
+| `/search` | POST | Search supported sites and return movie page URLs |
+| `/search-and-bypass` | POST | Search, resolve each page, and return links/raw output |
+
+Example:
+
+```bash
+curl -X POST http://localhost:8080/bypass \
+  -H "X-API-Key: YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://new7.skymovieshd.clinic/movie/example.html"}'
+```
+
+Search example:
+
+```bash
+curl -X POST http://localhost:8080/search \
+  -H "X-API-Key: YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Brother","year":"2024","type":"movie"}'
+```
+
+The API returns structured JSON errors and HTTP status codes such as 400, 401,
+403, 404, 429, 503, and 500. Resolver queue overload uses 429/503 with
+`Retry-After` where applicable.
 
 ---
 
