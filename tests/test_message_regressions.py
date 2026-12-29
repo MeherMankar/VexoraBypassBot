@@ -57,6 +57,82 @@ class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "<b>Download Links</b>")
         scraper.assert_awaited_once_with(link)
 
+    async def test_new7_skymovieshd_uses_skymovieshd_scraper(self):
+        link = "https://new7.skymovieshd.clinic/movie/example.html"
+        with patch(
+            "VexoraBypassBot.bypass.checker.skymovieshd",
+            new=AsyncMock(return_value="<b>SkyMoviesHD links</b>"),
+        ) as resolver:
+            result = await direct_link_checker(link, onlylink=True)
+
+        self.assertEqual(result, "<b>SkyMoviesHD links</b>")
+        resolver.assert_awaited_once_with(link)
+
+    async def test_skymovieshd_php_search_resolves_relative_movie_links(self):
+        from VexoraBypassBot.bypass.site_search import (
+            _SEARCH_SITES,
+            search_skymovieshd,
+        )
+
+        html = """
+        <html><body>
+          <a href="/movie/Brother-(2024)-UNCUT-720p-HEVC-HDRip-South-Movie.html">
+            Brother (2024) UNCUT 720p HEVC HDRip
+          </a>
+        </body></html>
+        """
+        response = SimpleNamespace(
+            status_code=200,
+            text=html,
+            url="https://new7.skymovieshd.clinic/search.php?search=Brother&cat=All",
+        )
+        with patch(
+            "VexoraBypassBot.bypass.site_search.cf.get",
+            new=AsyncMock(return_value=response),
+        ) as mock_get:
+            hits = await search_skymovieshd("Brother", "2024")
+
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].site, "skymovieshd")
+        self.assertEqual(hits[0].year, "2024")
+        self.assertEqual(
+            hits[0].url,
+            "https://new7.skymovieshd.clinic/movie/Brother-(2024)-UNCUT-720p-HEVC-HDRip-South-Movie.html",
+        )
+        self.assertIn("/search.php?search=Brother&cat=All", mock_get.await_args.args[0])
+        self.assertIn(search_skymovieshd, _SEARCH_SITES)
+
+    async def test_skymovieshd_search_falls_back_to_homepage_latest_links(self):
+        from VexoraBypassBot.bypass.site_search import search_skymovieshd
+
+        empty_search = SimpleNamespace(
+            status_code=200,
+            text="<title>Search Results for Brother</title>",
+            url="https://new7.skymovieshd.clinic/search.php?search=Brother&cat=All",
+        )
+        homepage = SimpleNamespace(
+            status_code=200,
+            text=(
+                '<a href="/movie/Brother-(2024)-UNCUT-720p-HEVC-HDRip-South-Movie.html">'
+                "Brother (2024) UNCUT 720p HEVC HDRip"
+                "</a>"
+            ),
+            url="https://new7.skymovieshd.clinic/",
+        )
+        with patch(
+            "VexoraBypassBot.bypass.site_search.cf.get",
+            new=AsyncMock(side_effect=[empty_search, homepage]),
+        ) as mock_get:
+            hits = await search_skymovieshd("Brother", "2024")
+
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].site, "skymovieshd-home")
+        self.assertEqual(
+            hits[0].url,
+            "https://new7.skymovieshd.clinic/movie/Brother-(2024)-UNCUT-720p-HEVC-HDRip-South-Movie.html",
+        )
+        self.assertEqual(mock_get.await_count, 2)
+
     async def test_vikingfile_uses_resolver(self):
         link = "https://vikingfile.com/f/jYsngeyFfb"
         with patch(

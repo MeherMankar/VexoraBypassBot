@@ -74,7 +74,7 @@ _CURLY_TAG_RE = re.compile(r"\s*\{[^}]*\}")
 
 # Site name suffixes: "– ExtraFlix", "| VegaMovieZ.TV", "» FilmyFly 2026"
 _SITE_SUFFIX_RE = re.compile(
-    r"\s*[-–|»]\s*(?:extraflix|vegamoviez|hdhub4u|filmyfly|bollyflix|hdwebmovies|4khdhub|filmycab|filmyfiy).*$",
+    r"\s*[-–|»]\s*(?:extraflix|vegamoviez|hdhub4u|filmyfly|bollyflix|hdwebmovies|4khdhub|filmycab|filmyfiy|skymovieshd).*$",
     re.IGNORECASE,
 )
 
@@ -185,7 +185,7 @@ def _extract_links(html: str, host: str, query: str, year: str) -> list[SearchHi
     ]
     for sel in selectors:
         for a in soup.select(sel):
-            href = a.get("href", "").strip()
+            href = urljoin(f"https://{host}/", a.get("href", "").strip())
             if not href.startswith("http"):
                 continue
             parsed = urlparse(href)
@@ -204,7 +204,7 @@ def _extract_links(html: str, host: str, query: str, year: str) -> list[SearchHi
     # Fallback: scan all same-host links
     if not hits:
         for a in soup.find_all("a", href=True):
-            href = a["href"].strip()
+            href = urljoin(f"https://{host}/", a["href"].strip())
             if not href.startswith("http"):
                 continue
             parsed = urlparse(href)
@@ -606,6 +606,34 @@ async def search_bollyflix(title: str, year: str = "") -> list[SearchHit]:
     return []
 
 
+async def search_skymovieshd(title: str, year: str = "") -> list[SearchHit]:
+    """SkyMoviesHD custom PHP search form on its rotating current domain."""
+    q = quote_plus(title)
+    domain = "new7.skymovieshd.clinic"
+    url = f"https://{domain}/search.php?search={q}&cat=All"
+    hits = await _fetch_search(
+        url,
+        domain,
+        title,
+        year,
+        "skymovieshd",
+        timeout=12,
+    )
+    if hits:
+        return hits
+
+    # The live PHP search endpoint currently returns no movie links even when
+    # the title exists. Fall back to the homepage's latest-movie links.
+    return await _fetch_search(
+        f"https://{domain}/",
+        domain,
+        title,
+        year,
+        "skymovieshd-home",
+        timeout=12,
+    )
+
+
 async def search_dudux(title: str, year: str = "") -> list[SearchHit]:
     """
     DUDU DDL (ddl.dudux.lol) via its native REST API.
@@ -801,6 +829,7 @@ _SEARCH_SITES = [
     search_hdwebmovies,
     search_bollyflix,
     search_movies4u,
+    search_skymovieshd,
     search_dudux,
     search_rogmovies,
 ]
