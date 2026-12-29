@@ -21,6 +21,29 @@ from .._scrape_runtime import (
     urlparse,
 )
 
+_DDL_HOST_LABELS = {
+    "linkshub", "hblinks", "katlinks", "sharespark", "multicloudlinks",
+    "hubcloud", "gdflix", "nexdrive", "filebee", "filepress",
+    "hubdrive", "katdrive", "drivefire", "drivehub", "uploadhub",
+    "gdtot", "appurl", "extralink", "buzzheavier", "vikingfile",
+    "pixeldrain", "fuckingfast",
+}
+_DIRECT_CDN_PATTERNS = ("r2.cloudflarestorage.com", "workers.dev", "cdn.pixeldrain.")
+
+def _host_label(hostname: str) -> str:
+    parts = (hostname or "").lower().removeprefix("www.").split(".")
+    return parts[-2] if len(parts) >= 2 else hostname.lower()
+
+def _is_ddl_link(href: str) -> bool:
+    try:
+        from urllib.parse import urlparse as _up
+        host = (_up(href).hostname or "").lower()
+        if any(p in host for p in _DIRECT_CDN_PATTERNS):
+            return True
+        return _host_label(host) in _DDL_HOST_LABELS
+    except Exception:
+        return False
+
 
 async def m4ulinks(url: str) -> str:
     """Scrape m4ulinks.xyz download page for DDL hub links."""
@@ -42,14 +65,12 @@ async def m4ulinks(url: str) -> str:
     title = soup.find("title")
     page_title = title.get_text(strip=True).replace(" – Movies4u", "").strip() if title else "m4ulinks"
 
-    # Find all external download links
-    # Supported hosts that our direct_link_checker handles
-    supported_labels = {
-        "hubcloud", "gdflix", "nexdrive", "drivehub", "filepress",
-        "filebee", "hubdrive", "katdrive", "drivefire", "appdrive",
-        "buzzheavier", "vikingfile", "pixeldrain", "mediafire",
-        "gofile", "streamtape", "gdshare", "gcloud",
-    }
+    # Self-link skip list — hosts that are part of the aggregator itself
+    _SELF_HOSTS = (
+        "m4ulinks", "movies4u", "dudux", "google.com", "facebook", "twitter",
+        "whatsapp", "telegram.dog", "imdb", "rockybhai", "jquery",
+        "fonts.g", "cloudflare", "tinyurl.com", "t.me",
+    )
 
     links: list[tuple[str, str]] = []
     seen: set[str] = set()
@@ -59,12 +80,11 @@ async def m4ulinks(url: str) -> str:
         if not href.startswith("http"):
             continue
         host = (urlparse(href).hostname or "").lower()
-        # Skip self-links and common non-download hosts
-        if any(x in host for x in ("m4ulinks", "movies4u", "dudux", "google.com", "facebook", "twitter",
-                                    "whatsapp", "telegram.dog", "imdb", "rockybhai", "jquery",
-                                    "fonts.g", "cloudflare", "tinyurl.com", "t.me")):
+        if any(x in host for x in _SELF_HOSTS):
             continue
         if href in seen:
+            continue
+        if not _is_ddl_link(href):
             continue
         seen.add(href)
         label = a.get_text(strip=True) or host.split(".")[0].title()

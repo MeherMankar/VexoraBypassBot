@@ -13,6 +13,29 @@ from .._scrape_runtime import (
     urlparse,
 )
 
+_DDL_HOST_LABELS = {
+    "linkshub", "hblinks", "katlinks", "sharespark", "multicloudlinks",
+    "hubcloud", "gdflix", "nexdrive", "filebee", "filepress",
+    "hubdrive", "katdrive", "drivefire", "drivehub", "uploadhub",
+    "gdtot", "appurl", "extralink", "buzzheavier", "vikingfile",
+    "pixeldrain", "fuckingfast",
+}
+_DIRECT_CDN_PATTERNS = ("r2.cloudflarestorage.com", "workers.dev", "cdn.pixeldrain.")
+
+def _host_label(hostname: str) -> str:
+    parts = (hostname or "").lower().removeprefix("www.").split(".")
+    return parts[-2] if len(parts) >= 2 else hostname.lower()
+
+def _is_ddl_link(href: str) -> bool:
+    try:
+        from urllib.parse import urlparse as _up
+        host = (_up(href).hostname or "").lower()
+        if any(p in host for p in _DIRECT_CDN_PATTERNS):
+            return True
+        return _host_label(host) in _DDL_HOST_LABELS
+    except Exception:
+        return False
+
 async def hdhub4u(url: str) -> str:
     """
     Scrape download links from hdhub4u.* movie pages.
@@ -81,10 +104,7 @@ async def hdhub4u(url: str) -> str:
         # Only treat as index if no article wrapper AND no known download-domain links at all
         if _content_check is None:
             _has_dl_links = any(
-                any(d in (urlparse(a.get("href","")).hostname or "") for d in (
-                    "gdflix","hubdrive","hubcloud","filepress","appdrive","katdrive",
-                    "drivefire","filebee","pressbee","hdstream4u","hubstream","greenmotors",
-                ))
+                _is_ddl_link(a.get("href", ""))
                 for a in soup.find_all("a", href=True)
             )
             _is_index = not _has_dl_links
@@ -153,14 +173,6 @@ async def hdhub4u(url: str) -> str:
         return header + "\n\n━━━━━━━━━━━━━━━\n\n".join(_results)
     # ── End index detection ───────────────────────────────────────────────────
 
-    # Known download link domains on hdhub4u posts
-    _DL_DOMAINS = (
-        "gdflix", "hubdrive", "hubcloud", "drivescript",
-        "gdtot", "filepress", "appdrive", "katdrive",
-        "drivefire", "filebee", "pressbee", "hdstream4u",
-        "hubstream", "greenmotors",
-    )
-
     # Collect all external download links, grouped by quality label
     # hdhub4u wraps each quality block in a <h3> or <strong> heading
     # followed by <a> download buttons
@@ -185,13 +197,7 @@ async def hdhub4u(url: str) -> str:
             # Skip internal links and ads
             if "hdhub4u" in href or "bit.ly" in href.lower():
                 continue
-            host = (urlparse(href).hostname or "").lower()
-            if any(
-                host == d
-                or host.startswith(f"{d}.")
-                or f".{d}." in host
-                for d in _DL_DOMAINS
-            ):
+            if _is_ddl_link(href):
                 label = el.get_text(strip=True) or href.split("/")[2]
                 sections.setdefault(current_heading, []).append(
                     f'<a href="{href}">{label}</a>'

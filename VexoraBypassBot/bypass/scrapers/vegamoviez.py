@@ -9,16 +9,39 @@ from .._scrape_runtime import (
     urlparse,
 )
 
+_DDL_HOST_LABELS = {
+    "linkshub", "hblinks", "katlinks", "sharespark", "multicloudlinks",
+    "hubcloud", "gdflix", "nexdrive", "filebee", "filepress",
+    "hubdrive", "katdrive", "drivefire", "drivehub", "uploadhub",
+    "gdtot", "appurl", "extralink", "buzzheavier", "vikingfile",
+    "pixeldrain", "fuckingfast",
+}
+_DIRECT_CDN_PATTERNS = ("r2.cloudflarestorage.com", "workers.dev", "cdn.pixeldrain.")
+
+def _host_label(hostname: str) -> str:
+    parts = (hostname or "").lower().removeprefix("www.").split(".")
+    return parts[-2] if len(parts) >= 2 else hostname.lower()
+
+def _is_ddl_link(href: str) -> bool:
+    try:
+        from urllib.parse import urlparse as _up
+        host = (_up(href).hostname or "").lower()
+        if any(p in host for p in _DIRECT_CDN_PATTERNS):
+            return True
+        return _host_label(host) in _DDL_HOST_LABELS
+    except Exception:
+        return False
+
+
 async def vegamoviez(url: str) -> str:
     """
-    Scrape VegaMovieZ (vegamoviez.cv) post pages for nexdrive.beer DDL links.
+    Scrape VegaMovieZ (vegamoviez.cv) post pages for DDL links.
 
     Post structure:
       <h5> quality/language/size label
       <p><a href="https://nexdrive.beer/..."><button>Download Now</button></a></p>
 
-    Each nexdrive.beer link is passed through checker.py -> nexdrive() to get
-    the final Google CDN direct download URL.
+    Each DDL link is passed through checker.py to get the final direct download URL.
     """
     try:
         resp = await cf.get(url)
@@ -49,15 +72,14 @@ async def vegamoviez(url: str) -> str:
             href = el.get("href", "")
             if not href.startswith("http"):
                 continue
-            host = (urlparse(href).hostname or "").lower()
-            if "nexdrive" in host:
+            if _is_ddl_link(href):
                 label = el.get_text(strip=True) or "Download"
                 sections.setdefault(current_heading, []).append(
                     f'<a href="{href}">{label}</a>'
                 )
 
     if not sections:
-        raise DDLException("VegaMovieZ: no nexdrive download links found on page")
+        raise DDLException("VegaMovieZ: no download links found on page")
 
     out = f"<b>\U0001f3ac {post_title}</b>\n"
     for heading, links in sections.items():

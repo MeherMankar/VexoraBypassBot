@@ -9,6 +9,30 @@ from .._scrape_runtime import (
     urlparse,
 )
 
+_DDL_HOST_LABELS = {
+    "linkshub", "hblinks", "katlinks", "sharespark", "multicloudlinks",
+    "hubcloud", "gdflix", "nexdrive", "filebee", "filepress",
+    "hubdrive", "katdrive", "drivefire", "drivehub", "uploadhub",
+    "gdtot", "appurl", "extralink", "buzzheavier", "vikingfile",
+    "pixeldrain", "fuckingfast",
+}
+_DIRECT_CDN_PATTERNS = ("r2.cloudflarestorage.com", "workers.dev", "cdn.pixeldrain.")
+
+def _host_label(hostname: str) -> str:
+    parts = (hostname or "").lower().removeprefix("www.").split(".")
+    return parts[-2] if len(parts) >= 2 else hostname.lower()
+
+def _is_ddl_link(href: str) -> bool:
+    try:
+        from urllib.parse import urlparse as _up
+        host = (_up(href).hostname or "").lower()
+        if any(p in host for p in _DIRECT_CDN_PATTERNS):
+            return True
+        return _host_label(host) in _DDL_HOST_LABELS
+    except Exception:
+        return False
+
+
 async def bollyflix(url: str) -> str:
     """
     Scrape Bollyflix movie/series pages for supported DDL mirror links.
@@ -30,11 +54,7 @@ async def bollyflix(url: str) -> str:
         or soup.select_one("main")
         or soup
     )
-    mirror_hosts = (
-        "gdflix", "hubcloud", "hubdrive", "drivehub", "drivescript",
-        "gdtot", "filepress", "appdrive", "katdrive", "drivefire",
-        "filebee", "pressbee", "hdstream4u", "hubstream",
-    )
+
     sections: dict[str, list[str]] = {}
     heading = "Download Links"
     seen: set[str] = set()
@@ -55,14 +75,7 @@ async def bollyflix(url: str) -> str:
         href = element.get("href", "").strip()
         if not href.startswith(("http://", "https://")) or href in seen:
             continue
-        host = (urlparse(href).hostname or "").lower().removeprefix("www.")
-        if any(
-            host == mirror
-            or host.startswith(f"{mirror}.")
-            or host.endswith(f".{mirror}")
-            or f".{mirror}." in host
-            for mirror in mirror_hosts
-        ):
+        if _is_ddl_link(href):
             seen.add(href)
             label = element.get_text(" ", strip=True) or "Download"
             sections.setdefault(heading, []).append(f'<a href="{href}">{label}</a>')

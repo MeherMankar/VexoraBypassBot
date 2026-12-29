@@ -1,22 +1,44 @@
 """Provider resolver extracted from the legacy module."""
 from __future__ import annotations
 
+from html import escape
+
 from .._scrape_runtime import (
     BeautifulSoup,
     DDLException,
-    NavigableString,
     NetworkError,
-    Tag,
     cf,
-    match,
-    sub,
+    urlparse,
 )
+
+_DDL_HOST_LABELS = {
+    "linkshub", "hblinks", "katlinks", "sharespark", "multicloudlinks",
+    "hubcloud", "gdflix", "nexdrive", "filebee", "filepress",
+    "hubdrive", "katdrive", "drivefire", "drivehub", "uploadhub",
+    "gdtot", "appurl", "extralink", "buzzheavier", "vikingfile",
+    "pixeldrain", "fuckingfast",
+}
+_DIRECT_CDN_PATTERNS = ("r2.cloudflarestorage.com", "workers.dev", "cdn.pixeldrain.")
+
+def _host_label(hostname: str) -> str:
+    parts = (hostname or "").lower().removeprefix("www.").split(".")
+    return parts[-2] if len(parts) >= 2 else hostname.lower()
+
+def _is_ddl_link(href: str) -> bool:
+    try:
+        from urllib.parse import urlparse as _up
+        host = (_up(href).hostname or "").lower()
+        if any(p in host for p in _DIRECT_CDN_PATTERNS):
+            return True
+        return _host_label(host) in _DDL_HOST_LABELS
+    except Exception:
+        return False
+
 
 async def sharespark(url: str) -> str:
     """
-    Scrapes ShareSpark article pages for GDToT download links.
-    Uses cfscrape — ShareSpark uses Cloudflare.
-    Raises DDLException instead of returning None when no links are found.
+    Scrape ShareSpark article pages for DDL download links grouped by quality headings.
+    No secondary network requests — all links are collected directly from the page.
     """
     try:
         res = await cf.get("?action=printpage;".join(url.split("?")))
@@ -24,48 +46,48 @@ async def sharespark(url: str) -> str:
         raise DDLException(f"ShareSpark: {type(e).__name__}") from e
 
     soup = BeautifulSoup(res.text, "html.parser")
-    gd_txt = ""
+    title = soup.title.get_text(" ", strip=True) if soup.title else "ShareSpark"
 
-    for br in soup.findAll("br"):
-        next_s = br.nextSibling
-        if not (next_s and isinstance(next_s, NavigableString)):
-            continue
-        next2_s = next_s.nextSibling
-        if not (next2_s and isinstance(next2_s, Tag) and next2_s.name == "br"):
-            continue
-        if not str(next_s).strip():
-            continue
-        if match(r"^(480p|720p|1080p)(.+)? Links:\Z", next_s):
-            gd_txt += f'<b>{next_s.replace("Links:", "GDToT Links :")}</b>\n\n'
-        for s in next_s.split():
-            ns = sub(r"\(|\)", "", s)
-            if match(r"https?://.+\.gdtot\.\S+", ns):
-                try:
-                    page_r = await cf.get(ns)
-                    page_soup = BeautifulSoup(page_r.text, "html.parser")
-                    items = page_soup.select('meta[property^="og:description"]')
-                    if items:
-                        parse_data = (
-                            items[0]["content"]
-                            .replace("Download ", "")
-                            .rsplit("-", maxsplit=1)
-                        )
-                        gd_txt += (
-                            f"┎ <b>Name :</b> {parse_data[0]}\n"
-                            f"┠ <b>Size :</b> {parse_data[-1]}\n"
-                            f"┃\n"
-                            f"┖ <b>GDTot :</b> {ns}\n\n"
-                        )
-                except (NetworkError, Exception):
-                    gd_txt += f"┖ <b>GDTot :</b> {ns}\n\n"
-            elif match(r"https?://pastetot\.\S+", ns):
-                nxt = sub(r"\(|\)|(https?://pastetot\.\S+)", "", next_s)
-                gd_txt += f"\n<b>{nxt}</b>\n┖ {ns}\n"
+    content = (
+        soup.select_one("article")
+        or soup.select_one("div.entry-content")
+        or soup.select_one("main")
+        or soup
+    )
 
-        # Hard limit to prevent Telegram message overflow
-        if len(gd_txt) > 4000:
-            break
+    sections: dict[str, list[str]] = {}
+    current_heading = "Download Links"
+    seen: set[str] = set()
 
-    if not gd_txt:
-        raise DDLException("ShareSpark: no GDToT links found on page")
-    return gd_txt
+    for el in content.find_all(["h2", "h3", "h4", "strong", "a"]):
+        tag = el.name
+        if tag in ("h2", "h3", "h4"):
+            text = el.get_text(" ", strip=True)
+            if text:
+                current_heading = text
+        elif tag == "strong":
+            text = el.get_text(" ", strip=True)
+            if text and any(
+                q in text.upper()
+                for q in ("480P", "720P", "1080P", "2160P", "4K", "DOWNLOAD")
+            ):
+                current_heading = text
+        elif tag == "a":
+            href = el.get("href", "").strip()
+            if not href.startswith("http") or href in seen:
+                continue
+            if _is_ddl_link(href):
+                seen.add(href)
+                label = el.get_text(" ", strip=True) or "Download"
+                sections.setdefault(current_heading, []).append(
+                    f'<a href="{escape(href, quote=True)}">{escape(label)}</a>'
+                )
+
+    if not sections:
+        raise DDLException("ShareSpark: no download links found on page")
+
+    lines = [f"<b>🎬 {escape(title)}</b>"]
+    for section, links in sections.items():
+        lines.extend(["", f"<b>{escape(section)}</b>"])
+        lines.extend(links)
+    return "\n".join(lines)
