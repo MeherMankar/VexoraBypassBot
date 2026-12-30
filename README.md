@@ -111,6 +111,30 @@ Provider matching is suffix-agnostic for supported branded hostnames: changing a
 </details>
 
 <details>
+<summary><b>Site Search Providers</b> — click to expand</summary>
+
+`/search` queries the providers below concurrently. A registered search function
+means the bot can query that provider; it does not guarantee that the site is
+reachable or that a particular title will be found. Results are capped by the
+combined search limit.
+
+| Provider | Search method | Status |
+|:---------|:--------------|:-------|
+| `hdhub4u.*` | WordPress REST API with host fallbacks | Registered; live availability varies |
+| `vegamoviez.*` | Typesense JSON endpoint with HTML fallback | Registered; live availability varies |
+| `extraflix.mobi` | Typesense JSON endpoint and rotating subdomain fallbacks | Registered; live availability varies |
+| `filmyfly.*` | JSON search API, discovered from the site when needed | Registered; live availability varies |
+| `4khdhub.*` | WordPress search | Registered; live availability varies |
+| `hdwebmovies.*` | WordPress search | Registered; live availability varies |
+| `bollyflix.*` | WordPress search | Registered; live availability varies |
+| `movies4u.*` | WordPress search form | Registered; live availability varies |
+| `new7.skymovieshd.clinic` | PHP search form with homepage latest-links fallback | Live-checked 29-12-2026; results depend on site content |
+| `ddl.dudux.lol` | Native JSON posts API | Registered; live availability varies |
+| `rogmovies.*` | WordPress search | Registered; live availability varies |
+
+</details>
+
+<details>
 <summary><b>DL Index / Scraper Sites</b> — click to expand</summary>
 
 | Site | Status | Last Verified |
@@ -137,6 +161,8 @@ Provider matching is suffix-agnostic for supported branded hostnames: changing a
 | `katlinks.in` | Working (WordPress mirror scraper) | 07-10-2026 |
 | `*.movies4u.*` | Search form + fixture-tested resolver (preserves quality/language groups; nested bypass supported) | 25-12-2026 |
 | `m4ulinks.xyz` · `ddl.dudux.lol` | Fixture-tested (extracts supported DDL mirrors; nested bypass follows supported outbound mirrors) | 25-12-2026 |
+| `tmbcloud.*` | Resolver registered; live status untested | — |
+| `rogmovies.*` | Resolver and site search registered; live status untested | — |
 | `hubcdn.club` · `hubcdn.wiki` | Working (encoded R2 redirect) | 07-10-2026 |
 | `vcloud.fit` · `vcloud.beer` | Working (double-encoded token/R2 mirror) | 07-10-2026 |
 | `azonahub.biz` (TOXcloud — `cloud.azonahub.biz` · `short.azonahub.biz`) | Working | 02-10-2026 |
@@ -144,7 +170,7 @@ Provider matching is suffix-agnostic for supported branded hostnames: changing a
 | `hdhub4u.*` | Working (new1 timeout fallback to new2) | 07-10-2026 |
 | `hindianimeszone.com` (`/download1.php`) | Working (Peak Turnstile verification + mirror extraction) | 07-10-2026 |
 | `kayoanime.com` | Untested | — |
-| `new7.skymovieshd.clinic` · `skymovieshd.*` | Working (live PHP search + movie-page/homepage bypass; `/watch` routing fixture-tested) | 29-12-2026 |
+| `skymovieshd.*` | Host-label resolver; `new7.skymovieshd.clinic` live-checked for search and movie/homepage bypass; `/watch` routing fixture-tested | 29-12-2026 |
 | `toonworld4all.*` | Untested | — |
 | `sharespark.cfd` | Untested | — |
 | `1tamilmv.*` | Untested | — |
@@ -157,18 +183,24 @@ Provider matching is suffix-agnostic for supported branded hostnames: changing a
 
 | Site | Status | Last Verified |
 |:-----|:------:|:-------------:|
-| `appdrive.*` · `filebee.*` | Working | 27-09-2026 |
-| `filebee.*` · `drivecloud.*` (`/file/...`) | Pass-through (returns the supplied URL unchanged) | 07-10-2026 |
-| `drivefire.co` | Working | 27-09-2026 |
-| `gdflix.*` | Working | 27-09-2026 |
-| `gdtot.cfd` | Untested | — |
-| `gdshare.top/download/...` · `gcloud.cyou/download/...` | Working (instant AJAX → Google CDN direct URL; FilePress fallback) | 07-10-2026 |
-| `filepress.store` · `pressbee.xyz` | Untested | — |
-| `hubcloud.*` | Working | 30-09-2026 |
-| `hubdrive.*` | Working | 27-09-2026 |
-| `katdrive.org` | Untested | — |
-| `sharer.pw` | Untested | — |
-
+| `appdrive.*` | Resolver registered; previously live-checked | 27-09-2026 |
+| `drivefire.*` | Resolver registered; previously live-checked | 27-09-2026 |
+| `drivehub.*` | Resolver registered; live status unverified | — |
+| `drivecloud.*` · `filebee.*` (`/file/...`) | Pass-through; returns the supplied URL unchanged | 07-10-2026 |
+| `dotflix.*` · `dtflix.*` (`/share...`) | Resolver registered; live status unverified | — |
+| `eonmovies.*` (`/dl/...` · `/links/...`) | Resolver registered; live status unverified | — |
+| `filesdl.*` | Resolver registered; live status unverified | — |
+| `gdflix.*` | Resolver registered; previously live-checked | 27-09-2026 |
+| `vifix.*` (`/file/...`) | Rewrites to the matching `new4.gdflix.io` file route; live status unverified | — |
+| `gdtot.*` | Resolver registered; live status unverified | — |
+| `gdshare.*` · `gcloud.*` (`/download/...`) | AJAX-to-Google-CDN resolver with FilePress fallback; previously live-checked | 07-10-2026 |
+| `filepress.*` · `pressbee.*` | Resolver registered; live status unverified | — |
+| `hubcloud.*` | Resolver registered; previously live-checked | 30-09-2026 |
+| `hubdrive.*` | Resolver registered; previously live-checked | 27-09-2026 |
+| `katdrive.*` | Resolver registered; live status unverified | — |
+| `multiup2.*` · `goflix.*` · `multiup.*` (`/en/mirror/...` on the latter two) | Mirror-list resolver registered; live status unverified | — |
+| `sharer.*` | Resolver registered; live status unverified | — |
+| `cloud.azonahub.*` · `short.azonahub.*` (TOXcloud) | Resolver registered; previously live-checked | 02-10-2026 |
 </details>
 
 ---
