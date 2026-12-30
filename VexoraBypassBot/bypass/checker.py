@@ -85,6 +85,7 @@ def is_excep_link(url):
             "dudux",      # single file — 2 mirrors, fast
             "tmbcloud",   # single file — 2-3 mirrors, fast
             "rogmovies",  # single post — nexdrive links, fast via nexdrive.py
+            "howblogs",   # Linkstaker link-protector; returns list of DDL mirrors
             # which would cause timeout. User gets formatted output and picks links manually.
         )
     )
@@ -153,6 +154,8 @@ async def direct_link_checker(link, onlylink=False):
         return await drivescript(link, Config.HUBDRIVE_CRYPT, "HubDrive")
     if _has_host_label(domain, "drivehub"):
         return await drivehub(link)
+    if _has_host_label(domain, "howblogs"):
+        return await howblogs(link)
     if _has_host_label(domain, "filesdl"):
         return await filesdl(link)
     if _has_host_label(domain, "katdrive"):

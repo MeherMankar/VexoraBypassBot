@@ -69,4 +69,5 @@ from .shorteners.wpsakinlink import wpsakinlink
 from .shorteners.indianshortner import indianshortner
 from .shorteners.adrinolinks import adrinolinks as adrinolinks_bypass
 from .shorteners.mdiskshortner import mdiskshortner
+from .hosters.howblogs import howblogs
 gdshare = gcloud
