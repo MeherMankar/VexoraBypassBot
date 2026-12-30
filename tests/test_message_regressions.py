@@ -32,6 +32,36 @@ from VexoraBypassBot.core.networking.exceptions import NetworkTimeout, NetworkCo
 
 
 class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
+    async def test_watcher_recursively_resolves_multiple_howblogs_mirrors(self):
+        from VexoraBypassBot.core.site_watcher import _resolve_intermediate_links
+
+        howblogs_url = "https://howblogs.xyz/59b65f"
+        drivehub_url = "https://new3.drivehub.dad/file/3960054"
+        hubcloud_url = "https://hubcloud.mov/drive/3hsjll131aa2w2w"
+        drivehub_cdn = "https://cdn.example/drivehub.mp4"
+        hubcloud_cdn = "https://cdn.example/hubcloud.mp4"
+        results = {
+            howblogs_url: [drivehub_url, hubcloud_url],
+            drivehub_url: drivehub_cdn,
+            hubcloud_url: hubcloud_cdn,
+        }
+
+        async def fake_resolve(url):
+            return results.get(url, url)
+
+        with patch(
+            "VexoraBypassBot.core.resolver_queue.resolve_link",
+            new=AsyncMock(side_effect=fake_resolve),
+        ) as resolver:
+            output = await _resolve_intermediate_links(
+                f'<a href="{howblogs_url}">Mirrors</a>'
+            )
+
+        self.assertIn(f'href="{drivehub_cdn}"', output)
+        self.assertIn(f'href="{hubcloud_cdn}"', output)
+        self.assertNotIn(howblogs_url, output)
+        self.assertEqual(resolver.await_count, 5)
+
     async def test_buzzheavier_uses_resolver(self):
         link = "https://buzzheavier.com/9rn6r01g0vbf"
         with patch(

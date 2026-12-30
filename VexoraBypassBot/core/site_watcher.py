@@ -221,43 +221,98 @@ def _extract_post_urls(html: str, site_url: str) -> list[str]:
 
 async def _resolve_intermediate_links(result: str) -> str:
     """
-    Walk the scraper output HTML, find every href="https://..." URL,
-    and replace intermediate shortener/DDL links (greenmotors, nexdrive,
-    gdflix, hubcloud, etc.) with their final resolved CDN URL.
+    Recursively resolve URLs embedded in scraper output, including resolvers
+    that return multiple mirror URLs such as HowBlogs.
 
     Links that fail to resolve are left unchanged.
     """
     import re
     from VexoraBypassBot.core.resolver_queue import resolve_link
-    from VexoraBypassBot.core.exceptions import DDLException
 
-    # Extract all unique hrefs from the result
-    hrefs = list(dict.fromkeys(re.findall(r'href="(https?://[^"]+)"', result)))
+    anchor_pattern = re.compile(
+        r'(<a\b[^>]*\bhref=["\'])(https?://[^"\']+)(["\'][^>]*>.*?</a>)',
+        re.IGNORECASE | re.DOTALL,
+    )
+    url_pattern = re.compile(r'https?://[^\s<>"\']+', re.IGNORECASE)
+    max_depth = 3
+    max_links = 20
+    resolved_count = 0
+
+    def embedded_urls(value: str) -> list[str]:
+        anchors = list(anchor_pattern.finditer(value))
+        urls = [match.group(2) for match in anchors]
+        for match in url_pattern.finditer(value):
+            if not any(anchor.start() <= match.start() < anchor.end() for anchor in anchors):
+                urls.append(match.group(0).rstrip(".,;:!?)]}"))
+        return list(dict.fromkeys(urls))
+
+    async def resolve_terminal_urls(url: str, depth: int, seen: frozenset[str]) -> list[str]:
+        nonlocal resolved_count
+        if depth >= max_depth or url in seen or resolved_count >= max_links:
+            return [url]
+        seen = seen | {url}
+        resolved_count += 1
+        try:
+            resolved = await resolve_link(url)
+        except Exception as error:
+            LOGGER.warning(f"[Watcher] nested bypass failed for {url}: {error}")
+            return [url]
+
+        candidates: list[str] = []
+        if isinstance(resolved, str):
+            value = resolved.strip()
+            if value.startswith(("http://", "https://")):
+                candidates = [value]
+            else:
+                candidates = embedded_urls(value)
+        elif isinstance(resolved, list):
+            for item in resolved:
+                if not isinstance(item, str):
+                    continue
+                value = item.strip()
+                if value.startswith(("http://", "https://")):
+                    candidates.append(value)
+                else:
+                    candidates.extend(embedded_urls(value))
+
+        if not candidates or candidates == [url]:
+            return [url]
+
+        terminals: list[str] = []
+        for candidate in dict.fromkeys(candidates):
+            terminals.extend(await resolve_terminal_urls(candidate, depth + 1, seen))
+            if resolved_count >= max_links:
+                break
+        return list(dict.fromkeys(terminals)) or [url]
+
+    anchors = list(anchor_pattern.finditer(result))
+    hrefs = list(dict.fromkeys(match.group(2) for match in anchors))[:max_links]
     if not hrefs:
         return result
 
-    # Resolve concurrently, capture exceptions
-    async def _try_resolve(url: str):
-        try:
-            resolved = await resolve_link(url)
-            # Only use plain string results (not formatted HTML from scrapers)
-            if isinstance(resolved, str) and not resolved.startswith("<"):
-                return url, resolved
-        except Exception:
-            pass
-        return url, None
+    replacements = await asyncio.gather(*[
+        resolve_terminal_urls(href, 0, frozenset())
+        for href in hrefs
+    ])
+    replacement_map = dict(zip(hrefs, replacements))
 
-    tasks = [_try_resolve(h) for h in hrefs]
-    outcomes = await asyncio.gather(*tasks)
-
-    # Replace in result HTML — longest URLs first to avoid partial matches
-    for orig, resolved in sorted(outcomes, key=lambda x: -len(x[0])):
-        if resolved and orig != resolved:
-            result = result.replace(f'href="{orig}"', f'href="{resolved}"')
-            # Also update the visible link text if it matches the original URL
-            result = result.replace(f'>{orig}<', f'>{resolved}<')
-
-    return result
+    output: list[str] = []
+    cursor = 0
+    for anchor in anchors:
+        if anchor.group(2) not in replacement_map or anchor.start() < cursor:
+            continue
+        output.append(result[cursor:anchor.start()])
+        terminal_urls = replacement_map[anchor.group(2)]
+        if terminal_urls == [anchor.group(2)]:
+            output.append(anchor.group(0))
+        else:
+            output.append("".join(
+                f'{anchor.group(1)}{url}{anchor.group(3)}'
+                for url in terminal_urls
+            ))
+        cursor = anchor.end()
+    output.append(result[cursor:])
+    return "".join(output)
 
 
 # ── Core poll logic ────────────────────────────────────────────────────────────
