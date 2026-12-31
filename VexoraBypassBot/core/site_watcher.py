@@ -306,10 +306,11 @@ async def _resolve_intermediate_links(result: str) -> str:
         if terminal_urls == [anchor.group(2)]:
             output.append(anchor.group(0))
         else:
-            output.append("".join(
-                f'{anchor.group(1)}{url}{anchor.group(3)}'
-                + ("\n" if index < len(terminal_urls) - 1 else "")
-                for index, url in enumerate(terminal_urls)
+            output.append("\n".join(
+                f'<a href="{url}">'
+                f'{"Download" if len(terminal_urls) == 1 else f"Mirror {index}"}'
+                "</a>"
+                for index, url in enumerate(terminal_urls, start=1)
             ))
         cursor = anchor.end()
     output.append(result[cursor:])
@@ -402,28 +403,31 @@ async def _poll_watcher(watcher: dict, bot) -> None:
 
 
 def _split_message(text: str, limit: int) -> list[str]:
-    """Split a long message on paragraph boundaries."""
+    """Split a Telegram message on line boundaries without cutting HTML anchors."""
     if len(text) <= limit:
         return [text]
-    parts, current = [], ""
-    for para in text.replace("\r\n", "\n").split("\n\n"):
-        for line in para.split("\n"):
-            block = line + "\n"
-            if len(current) + len(block) > limit:
-                if current:
-                    parts.append(current.rstrip())
-                current = block
-                if len(block) > limit:
-                    parts.extend([block[index:index + limit].rstrip()
-                                  for index in range(0, len(block), limit)])
-                    current = ""
-            else:
-                current += block
-        if len(current) + 2 <= limit:
-            current += "\n"
+
+    parts: list[str] = []
+    current = ""
+    for line in text.replace("\r\n", "\n").split("\n"):
+        separator = "\n" if current else ""
+        if len(current) + len(separator) + len(line) > limit:
+            if current:
+                parts.append(current.rstrip())
+                current = ""
+            # A single link line is short enough to be retained as one unit.
+            if len(line) <= limit:
+                current = line
+                continue
+            if parts:
+                parts[-1] = parts[-1].rstrip()
+            parts.append(line)
+            continue
+        current += separator + line
+
     if current:
         parts.append(current.rstrip())
-    return parts or [text[:limit]]
+    return parts
 
 
 # ── Background task ────────────────────────────────────────────────────────────

@@ -59,9 +59,21 @@ class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn(f'href="{drivehub_cdn}"', output)
         self.assertIn(f'href="{hubcloud_cdn}"', output)
-        self.assertIn(f'href="{drivehub_cdn}">Mirrors</a>\n<a', output)
+        self.assertIn(f'href="{drivehub_cdn}">Mirror 1</a>\n<a', output)
+        self.assertIn(f'href="{hubcloud_cdn}">Mirror 2</a>', output)
         self.assertNotIn(howblogs_url, output)
         self.assertEqual(resolver.await_count, 5)
+
+    def test_watcher_split_does_not_cut_html_anchors(self):
+        from VexoraBypassBot.core.site_watcher import _split_message
+
+        link = '<a href="https://cdn.example/file">Download</a>'
+        chunks = _split_message(
+            "<b>Title</b>\n\n<b>720p</b>\n" + link,
+            40,
+        )
+
+        self.assertTrue(all("<a" not in chunk or "</a>" in chunk for chunk in chunks))
 
     async def test_buzzheavier_uses_resolver(self):
         link = "https://buzzheavier.com/9rn6r01g0vbf"
