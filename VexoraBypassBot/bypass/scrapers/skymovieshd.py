@@ -141,5 +141,5 @@ async def skymovieshd(url: str) -> str:
         lines.append(f"<i>{escape(title_text)}</i>")
     for section, links in sections.items():
         lines.extend(["", f"<b>{escape(section)}</b>"])
-        lines.extend(links)
+        lines.extend(f"• {link}" for link in links)
     return "\n".join(lines)

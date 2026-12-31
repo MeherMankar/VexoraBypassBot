@@ -308,7 +308,8 @@ async def _resolve_intermediate_links(result: str) -> str:
         else:
             output.append("".join(
                 f'{anchor.group(1)}{url}{anchor.group(3)}'
-                for url in terminal_urls
+                + ("\n" if index < len(terminal_urls) - 1 else "")
+                for index, url in enumerate(terminal_urls)
             ))
         cursor = anchor.end()
     output.append(result[cursor:])
@@ -382,7 +383,7 @@ async def _poll_watcher(watcher: dict, bot) -> None:
         result = await _resolve_intermediate_links(result)
 
         # Send to channel — split if over 4096 chars
-        header = f"🆕 <b>New on {_site_label}</b>\n<a href=\"{post_url}\">{post_url}</a>\n\n"
+        header = f"🆕 <b>New on {_site_label}</b>\n<a href=\"{post_url}\">Open post</a>\n\n"
         full   = header + result
         chunks = _split_message(full, 4096)
         for chunk in chunks:
@@ -405,14 +406,21 @@ def _split_message(text: str, limit: int) -> list[str]:
     if len(text) <= limit:
         return [text]
     parts, current = [], ""
-    for para in text.split("\n\n"):
-        block = para + "\n\n"
-        if len(current) + len(block) > limit:
-            if current:
-                parts.append(current.rstrip())
-            current = block
-        else:
-            current += block
+    for para in text.replace("\r\n", "\n").split("\n\n"):
+        for line in para.split("\n"):
+            block = line + "\n"
+            if len(current) + len(block) > limit:
+                if current:
+                    parts.append(current.rstrip())
+                current = block
+                if len(block) > limit:
+                    parts.extend([block[index:index + limit].rstrip()
+                                  for index in range(0, len(block), limit)])
+                    current = ""
+            else:
+                current += block
+        if len(current) + 2 <= limit:
+            current += "\n"
     if current:
         parts.append(current.rstrip())
     return parts or [text[:limit]]

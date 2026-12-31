@@ -59,6 +59,7 @@ class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn(f'href="{drivehub_cdn}"', output)
         self.assertIn(f'href="{hubcloud_cdn}"', output)
+        self.assertIn(f'href="{drivehub_cdn}">Mirrors</a>\n<a', output)
         self.assertNotIn(howblogs_url, output)
         self.assertEqual(resolver.await_count, 5)
 
@@ -166,6 +167,8 @@ class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
         scraper.assert_awaited_once_with(post_url)
         bot.send_message.assert_awaited_once()
         self.assertIn("New on SkyMoviesHD", bot.send_message.await_args.args[1])
+        self.assertIn("Open post", bot.send_message.await_args.args[1])
+        self.assertNotIn(f">{post_url}</a>", bot.send_message.await_args.args[1])
 
     async def test_skymovieshd_php_search_resolves_relative_movie_links(self):
         from VexoraBypassBot.bypass.site_search import (

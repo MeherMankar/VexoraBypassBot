@@ -209,6 +209,6 @@ async def hdhub4u(url: str) -> str:
     out = f"<b>🎬 {post_title}</b>\n"
     for heading, links in sections.items():
         out += f"\n<b>{heading}</b>\n"
-        out += " | ".join(links) + "\n"
+        out += "\n".join(f"• {link}" for link in links) + "\n"
 
     return out
