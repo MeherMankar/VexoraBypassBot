@@ -1,6 +1,7 @@
+import base64
 from re import match
 from asyncio import to_thread
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from VexoraBypassBot.bypass.dlinks import *
 from VexoraBypassBot.bypass.ddl import *
@@ -104,8 +105,36 @@ def _is_provider_url(url: str, *labels: str) -> bool:
     )
 
 
+def _is_worker_verify_url(url: str) -> bool:
+    parsed = urlparse(url)
+    return (
+        (parsed.hostname or "").endswith(".workers.dev")
+        and parsed.path == "/verify"
+    )
+
+
 async def direct_link_checker(link, onlylink=False):
     domain = urlparse(link).hostname
+
+    if _is_worker_verify_url(link):
+        parsed_link = urlparse(link)
+        encoded_destination = parse_qs(parsed_link.query).get("t", [None])[0]
+        if not encoded_destination:
+            raise DDLException("Worker verify link: missing destination")
+        try:
+            encoded_destination = encoded_destination.replace(" ", "+")
+            padding = "=" * (-len(encoded_destination) % 4)
+            destination = base64.b64decode(
+                encoded_destination + padding,
+                altchars=b"-_",
+                validate=True,
+            ).decode("utf-8")
+        except (ValueError, UnicodeDecodeError) as error:
+            raise DDLException("Worker verify link: invalid destination") from error
+        parsed_destination = urlparse(destination)
+        if parsed_destination.scheme not in {"http", "https"} or not parsed_destination.hostname:
+            raise DDLException("Worker verify link: destination is not an HTTP URL")
+        return destination
 
     # R2 public buckets expose the file directly and must not be sent through
     # another resolver after a shortener returns them.
@@ -518,6 +547,9 @@ async def direct_link_checker(link, onlylink=False):
         raise DDLException(
             f"<i>No Bypass Function Found for your Link :</i> <code>{link}</code>"
         )
+
+    if isinstance(blink, str) and _is_worker_verify_url(blink):
+        blink = await direct_link_checker(blink, onlylink=True)
 
     if onlylink:
         return blink

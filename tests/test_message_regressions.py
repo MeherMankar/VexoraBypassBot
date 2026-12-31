@@ -32,6 +32,71 @@ from VexoraBypassBot.core.networking.exceptions import NetworkTimeout, NetworkCo
 
 
 class TestMessageRegressionCases(unittest.IsolatedAsyncioTestCase):
+    async def test_vplink_verify_worker_returns_embedded_destination(self):
+        destination = (
+            "https://t.me/Anime_World07Bot?"
+            "start=BQADAQAD4QkAAkcNsUWu_ojyKuEJ2hYE"
+        )
+        worker_url = (
+            "https://nyxen-playground-hidden-truth-2a5b."
+            "rolexoriginalstg.workers.dev/verify?"
+            "sid=212021e2a5e8376a31e49d60c850038f&hash=027c3f2466f04796"
+            "&nonce=1603bbbcdfccf4cf"
+            "&t=aHR0cHM6Ly90Lm1lL0FuaW1lX1dvcmxkMDdCb3Q/"
+            "c3RhcnQ9QlFBREFRQUQ0UWtBQWtjTnNVV3Vfb2p5S3VFSjJoWUU="
+        )
+
+        result = await direct_link_checker(worker_url, onlylink=True)
+
+        self.assertEqual(result, destination)
+
+    async def test_vplink_verify_worker_rejects_non_http_destination(self):
+        import base64
+
+        encoded_destination = base64.b64encode(b"javascript:alert(1)").decode()
+        worker_url = (
+            "https://example.workers.dev/verify?t="
+            f"{encoded_destination}"
+        )
+
+        with self.assertRaisesRegex(DDLException, "not an HTTP URL"):
+            await direct_link_checker(worker_url, onlylink=True)
+
+    async def test_shortener_onlylink_resolves_worker_verification_url(self):
+        destination = "https://t.me/my_public_video_bot?start=test"
+        import base64
+
+        worker_url = (
+            "https://example.workers.dev/verify?t="
+            f"{base64.b64encode(destination.encode()).decode()}"
+        )
+        with patch(
+            "VexoraBypassBot.bypass.checker.vplink",
+            new=AsyncMock(return_value=worker_url),
+        ):
+            result = await direct_link_checker(
+                "https://vplink.in/example",
+                onlylink=True,
+            )
+
+        self.assertEqual(result, destination)
+
+    async def test_shortener_chain_displays_worker_destination_not_intermediate(self):
+        destination = "https://t.me/my_public_video_bot?start=test"
+        import base64
+
+        worker_url = (
+            "https://example.workers.dev/verify?t="
+            f"{base64.b64encode(destination.encode()).decode()}"
+        )
+        with patch(
+            "VexoraBypassBot.bypass.checker.vplink",
+            new=AsyncMock(return_value=worker_url),
+        ):
+            result = await direct_link_checker("https://vplink.in/example")
+
+        self.assertEqual(result, [destination])
+
     async def test_watcher_recursively_resolves_multiple_howblogs_mirrors(self):
         from VexoraBypassBot.core.site_watcher import _resolve_intermediate_links
 

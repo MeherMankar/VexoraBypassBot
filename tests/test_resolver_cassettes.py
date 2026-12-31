@@ -179,6 +179,26 @@ class TestPartnerChainUrl(unittest.TestCase):
             "?universtityeducations=IENOLw&uiso=186442&st=1",
         )
 
+    def test_extracts_rotating_pipefitter_partner_cta(self):
+        html = (
+            '<body><h1>Opening Link</h1>'
+            '<a href="https://pipefitter.in/studyinsurances/studyeducations/'
+            '?insurancesstudy=SQZmaM&amp;uiso=27869">click here</a>'
+            '<script>window.location.href = "https:\\/\\/pipefitter.in\\/studyinsurances'
+            '/studyeducations/?insurancesstudy=SQZmaM&uiso=27869";</script>'
+        )
+
+        result = _extract_vplink_partner_url(
+            html,
+            "https://vplink.in/SQZmaM",
+        )
+
+        self.assertEqual(
+            result,
+            "https://pipefitter.in/studyinsurances/studyeducations/"
+            "?insurancesstudy=SQZmaM&uiso=27869",
+        )
+
     def test_extracts_escaped_javascript_partner_redirect(self):
         html = r'<script>window.location.href = "https:\/\/partner.example\/start?code=1";</script>'
 
@@ -353,27 +373,19 @@ class TestArolinksResolver(unittest.IsolatedAsyncioTestCase):
         session.cookies.__iter__.return_value = iter(())
         session.cookies.get.return_value = None
         session.get.side_effect = [
-            response(short_url, '<a href="https://techmint.in/landing">go</a>'),
+            response(short_url, '<a href="https://pipefitter.in/landing">go</a>'),
             response(
-                "https://techmint.in/landing",
-                '<script>window.location.href = "https://techmint.in/article-1";</script>',
+                "https://pipefitter.in/landing",
+                '<script>window.location.href = "https://pipefitter.in/article-1";</script>',
             ),
-            response("https://techmint.in/article-1"),
+            response("https://pipefitter.in/article-1"),
             response(
-                "https://techmint.in/readmore/",
+                "https://pipefitter.in/readmore/",
             ),
             response(
-                "https://techmint.in/studyeducations/?educationsscholorships=NqtedK&pgtr=10&st=2",
+                "https://pipefitter.in/studyeducations/?educationsscholorships=NqtedK&pgtr=10&st=2",
             ),
-            response("https://techmint.in/article-2"),
-            response(
-                "https://onlinewish.in/studyblogs/educationsunivrsties/?univrsityinsurances=NqtedK",
-                '<script>window.location.href = "https://onlinewish.in/article-3";</script>',
-            ),
-            response("https://onlinewish.in/article-3"),
-            response(
-                "https://onlinewish.in/readmore/",
-            ),
+            response("https://pipefitter.in/article-2"),
             response(
                 short_url,
                 '<a id="gt-link" href="https://t.me/example?start=token">Get</a>',
@@ -383,11 +395,12 @@ class TestArolinksResolver(unittest.IsolatedAsyncioTestCase):
         with (
             patch("requests.Session", return_value=session),
             patch("cloudscraper.create_scraper", return_value=session),
+            patch("time.sleep"),
         ):
             result = await arolinks(short_url)
 
         self.assertEqual(result, "https://t.me/example?start=token")
-        self.assertEqual(session.get.call_count, 10)
+        self.assertEqual(session.get.call_count, 7)
 
     async def test_resolves_partner_chain_to_telegram_start_link(self):
         def response(url, text="", content=None):
@@ -425,14 +438,6 @@ class TestArolinksResolver(unittest.IsolatedAsyncioTestCase):
             ),
             response("https://techmint.in/article-2"),
             response(
-                "https://onlinewish.in/studyblogs/educationsunivrsties/?univrsityinsurances=NqtedK",
-                '<script>window.location.href = "https://onlinewish.in/article-3";</script>',
-            ),
-            response("https://onlinewish.in/article-3"),
-            response(
-                "https://onlinewish.in/readmore/",
-            ),
-            response(
                 short_url,
                 '<form id="go-link" action="/links/go">'
                 '<input name="token" value="test-token"></form>',
@@ -445,6 +450,7 @@ class TestArolinksResolver(unittest.IsolatedAsyncioTestCase):
         with (
             patch("requests.Session", return_value=session),
             patch("cloudscraper.create_scraper", return_value=session),
+            patch("time.sleep"),
         ):
             result = await arolinks(short_url)
 

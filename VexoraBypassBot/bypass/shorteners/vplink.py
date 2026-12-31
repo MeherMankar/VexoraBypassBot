@@ -148,8 +148,8 @@ async def vplink(url: str) -> str:
 
         # Extract techmint partner URL from "Please Wait" page
         tm_url = _extract_vplink_partner_url(r1.text, str(r1.url))
-        if not tm_url or "techmint.in" not in tm_url:
-            raise DDLException("vplink: techmint partner URL not found in Please Wait page")
+        if not tm_url:
+            raise DDLException("vplink: partner URL not found in Please Wait page")
 
         # Extract the subdirectory and uiso from the techmint URL
         # e.g. https://techmint.in/studyinsurances/studyeducations/?insurancesstudy=J8pR7O1y&uiso=21720
@@ -171,8 +171,8 @@ async def vplink(url: str) -> str:
             raise DDLException(f"vplink: techmint landing failed — {e}") from e
 
         art1_url = _extract_vplink_partner_url(r2.text, str(r2.url))
-        if not art1_url or "techmint.in" not in art1_url:
-            raise DDLException("vplink: techmint article 1 URL not found")
+        if not art1_url:
+            raise DDLException("vplink: article 1 URL not found")
 
         # ── Step 3: GET article 1 ─────────────────────────────────────────────
         try:
@@ -199,7 +199,7 @@ async def vplink(url: str) -> str:
         art2_url = _extract_vplink_partner_url(r5.text if r5 else "", tl2_url) if r5 else None
 
         # ── Step 6: GET article 2 ─────────────────────────────────────────────
-        if art2_url and "techmint.in" in art2_url:
+        if art2_url:
             try:
                 sess.get(art2_url, headers={"Referer": tl2_url}, timeout=20)
             except Exception:
@@ -225,13 +225,47 @@ async def vplink(url: str) -> str:
                     return final7
             return href7
 
+        submit_session = sess
         unlock_form = s7.find("form", id="go-link")
         if not unlock_form:
-            raise DDLException(
-                "vplink: CF Rocket Loader gates the unlock JS — cf_clearance "
-                "requires a real browser; partner chain completes but vplink "
-                "bot-score check cannot be passed via HTTP"
-            )
+            try:
+                import cloudscraper as _cloudscraper
+                cf_sess = _cloudscraper.create_scraper(
+                    browser={"browser": "chrome", "platform": "windows", "mobile": False}
+                )
+                try:
+                    for cookie in sess.cookies:
+                        cf_sess.cookies.set(
+                            cookie.name,
+                            cookie.value,
+                            domain=cookie.domain or "vplink.in",
+                        )
+                except Exception:
+                    pass
+                cf_r7 = cf_sess.get(
+                    vplink_url,
+                    headers={
+                        "Referer": art2_url or art1_url,
+                        "User-Agent": _UA,
+                    },
+                    timeout=30,
+                )
+                s7 = BeautifulSoup(cf_r7.text, "html.parser")
+                anchor7 = s7.find(
+                    "a", id="gt-link",
+                    href=lambda h: h and h.startswith("http"),
+                )
+                if anchor7 and "vplink" not in anchor7["href"]:
+                    return anchor7["href"]
+                unlock_form = s7.find("form", id="go-link")
+                if unlock_form:
+                    submit_session = cf_sess
+            except Exception:
+                unlock_form = None
+            if not unlock_form:
+                raise DDLException(
+                    "vplink: CF Rocket Loader gate blocked the final unlock page"
+                )
 
         # ── Step 8: POST /links/go ────────────────────────────────────────────
         form_action = unlock_form.get("action", "")
@@ -251,7 +285,7 @@ async def vplink(url: str) -> str:
             _time.sleep(counter + 1)
 
         try:
-            submit = sess.post(
+            submit = submit_session.post(
                 form_action,
                 data=form_fields,
                 headers={
